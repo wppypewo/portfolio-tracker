@@ -1,5 +1,6 @@
 /**
  * 扣款前核對表（唯讀）：抓最新含息序列算本月級距，讀各帳戶權重，輸出 JSON 與一頁 HTML。
+ * JSON 另附抓價帳戶最早／最晚的更新時間（priceRefresh），給外部推算每日刷新 cron 有沒有跑。
  *
  * 用法（在 repo 根目錄，需要 Node 23.6 以上）：
  *   npm run -s dca:precheck -- [--symbol 0050] [--html <輸出路徑>]
@@ -127,6 +128,17 @@ async function main() {
       .gte("snapshot_date", shiftDate(baselineDate, -15))
       .lte("snapshot_date", baselineDate),
   ]);
+  // 4. 價格刷新：每日 cron 與手動刷新都會改寫要抓價的帳戶（條件同 refreshAccountPrices），
+  //    updated_at 是寫入當下的時間。給外部推算 cron 有沒有跑，兩者無法區分。
+  const priced = await supabase
+    .from("accounts")
+    .select("updated_at")
+    .eq("user_id", plan.user_id)
+    .eq("status", "active")
+    .neq("price_market", "manual")
+    .not("symbol", "is", null);
+  if (priced.error) fail(`查詢抓價帳戶失敗 code=${priced.error.code ?? "unknown"}`);
+  const stamps = (priced.data ?? []).map((r) => String(r.updated_at)).sort();
   if (accounts.error) fail(`查詢帳戶失敗 code=${accounts.error.code ?? "unknown"}`);
   if (snapshots.error) fail(`查詢快照失敗 code=${snapshots.error.code ?? "unknown"}`);
 
@@ -148,6 +160,11 @@ async function main() {
       snapshots: (snapshots.data ?? []) as BriefSnapshot[],
       baselineDate,
     }),
+    priceRefresh: {
+      accounts: stamps.length,
+      oldestUpdatedAt: stamps[0] ?? null,
+      newestUpdatedAt: stamps.at(-1) ?? null,
+    },
   };
 
   if (htmlPath) writeFileSync(htmlPath, renderDcaPrecheckHtml(report), "utf-8");

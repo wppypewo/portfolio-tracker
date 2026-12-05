@@ -67,6 +67,15 @@ export type DcaPrecheck = {
     totalBase: number | null;
     rows: AllocationRow[];
   };
+  /**
+   * 要抓價的帳戶（非手動、有代號、啟用中）最早與最晚的 updated_at。
+   * 每日 cron 與手動刷新都會改寫它們，只能用來推算 cron 有沒有跑；HTML 不顯示。
+   */
+  priceRefresh?: {
+    accounts: number;
+    oldestUpdatedAt: string | null;
+    newestUpdatedAt: string | null;
+  };
 };
 
 export function buildAllocation(input: {

@@ -93,7 +93,11 @@ async function main() {
     fetchTwTotalReturnSeries(s, { fresh: true }),
   );
   const amount = await resolveCronTierAmount({
-    plan: { amount_twd: plan.amount_twd, tier_config: plan.tier_config },
+    plan: {
+      amount_twd: plan.amount_twd,
+      tier_config: plan.tier_config,
+      next_run_date: plan.next_run_date,
+    },
     account: { price_market: planAccount.price_market, symbol: planAccount.symbol },
     today,
     loadSeries,

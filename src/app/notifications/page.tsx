@@ -21,6 +21,7 @@ const TYPE_LABEL: Record<string, string> = {
   price_above: "價格突破",
   price_below: "價格跌破",
   allocation_drift: "配置偏離",
+  weekly_brief: "AI 週報",
   system: "系統",
 };
 
@@ -28,6 +29,7 @@ const TYPE_TONE: Record<string, TagTone> = {
   price_above: "up",
   price_below: "down",
   allocation_drift: "accent",
+  weekly_brief: "quiet",
   system: "quiet",
 };
 
@@ -118,14 +120,14 @@ export default async function NotificationsPage() {
                         {TYPE_LABEL[r.type] ?? r.type}
                       </Tag>
                       <span
-                        className={`text-[length:var(--fs-sm)] font-semibold ${
+                        className={`text-[length:var(--fs-sm)] font-medium ${
                           r.read_at ? "text-[var(--c-muted)]" : ""
                         }`}
                       >
                         {r.title}
                       </span>
                       {!r.read_at && (
-                        <span className="text-[length:var(--fs-micro)] font-semibold text-[var(--c-accent)]">
+                        <span className="text-[length:var(--fs-micro)] font-medium text-[var(--c-accent)]">
                           未讀
                         </span>
                       )}

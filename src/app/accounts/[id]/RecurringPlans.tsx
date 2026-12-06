@@ -12,6 +12,12 @@ import { useActionAnnounce } from "@/components/a11y/use-action-announce";
 import { SurveyLabel, Tag, EmptyPlot } from "@/components/survey";
 import { DEFAULT_DCA_TIER_CONFIG } from "@/lib/dca-tiers";
 import type { DcaTierStatus } from "@/lib/dca-tier-status";
+import { tierDecisionDate } from "@/lib/recurring-tier-amount";
+import {
+  DEFAULT_DECISION_LEAD_DAYS,
+  MAX_DECISION_LEAD_DAYS,
+  parseStoredDcaTierConfig,
+} from "@/lib/schemas/domain/dca-tier-config";
 
 export type Plan = {
   id: string;
@@ -47,11 +53,11 @@ const fmtSignedPct = (value: number) => {
 // 定期定額區塊的控制項高度。小螢幕 44px（WCAG 2.5.5 舒適觸控值），
 // sm 以上是滑鼠操作，收到 34px 以免這排在桌機變得笨重。
 // 這排按鈕原本只有 28-30px，手指點「暫停」很容易誤中旁邊的「刪除」。
-const controlH = "h-11 sm:h-[34px]";
+const controlH = "h-11 sm:h-9";
 
 // 新增計劃表單是堆疊的完整欄位，桌機給到 38px 與 app 其他表單接近，
 // 不套用上面那排行內控制項的 34px。
-const controlFieldH = "h-11 sm:h-[38px]";
+const controlFieldH = "h-11 sm:h-10";
 
 function PlanRow({
   plan,
@@ -133,7 +139,7 @@ function PlanRow({
               </>
             )}
             {!plan.active && (
-              <span className="ml-2 inline-block border border-[var(--c-line-strong)] px-1.5 py-px text-[length:var(--fs-micro)] font-semibold text-[var(--c-muted)]">
+              <span className="ml-2 inline-block border border-[var(--c-line-strong)] px-1.5 py-px text-[length:var(--fs-micro)] font-medium text-[var(--c-muted)]">
                 已暫停
               </span>
             )}
@@ -178,7 +184,7 @@ function PlanRow({
                   min="0.01"
                   disabled={!plan.active || awaitingTier}
                   defaultValue={amountDefault}
-                  className={`${controlH} field w-full py-0 pl-9 pr-2 text-right tnum disabled:opacity-40 sm:w-[118px]`}
+                  className={`${controlH} field w-full py-0 pl-9 pr-2 text-right tnum disabled:opacity-40 sm:w-[120px]`}
                 />
               </div>
               <label htmlFor={feeFieldId} className="sr-only">
@@ -201,7 +207,7 @@ function PlanRow({
                   min="0"
                   disabled={!plan.active || awaitingTier}
                   defaultValue={planFee}
-                  className={`${controlH} field w-full py-0 pl-7 pr-2 text-right tnum disabled:opacity-40 sm:w-[86px]`}
+                  className={`${controlH} field w-full py-0 pl-7 pr-2 text-right tnum disabled:opacity-40 sm:w-[88px]`}
                 />
               </div>
               <button
@@ -300,7 +306,7 @@ function PlanRow({
 function TierNote({ children }: { children: React.ReactNode }) {
   return (
     <p className="mt-2 border-l border-dashed border-[var(--c-annot)] pl-2 text-[length:var(--fs-micro)] leading-5 text-[var(--c-muted)]">
-      <span className="font-semibold text-[var(--c-annot-text)]">注意</span>{" "}
+      <span className="font-medium text-[var(--c-annot-text)]">注意</span>{" "}
       {children}
     </p>
   );
@@ -328,6 +334,13 @@ function TierStrip({
   const cronSkipText = plan.active
     ? "自動執行時如果還是算不出級距，當天不會買入，隔天再試。"
     : "";
+  // cron 判定級距用的收盤日界線（扣款日往前推提前天數），與 recurring-tier-amount.ts 同一個算法。
+  const storedTier = parseStoredDcaTierConfig(plan.tier_config);
+  const leadDays =
+    storedTier.kind === "valid"
+      ? storedTier.config.decisionLeadDays
+      : DEFAULT_DECISION_LEAD_DAYS;
+  const decisionDate = tierDecisionDate(plan.next_run_date, leadDays);
 
   return (
     <div className="mt-3 border-t border-[var(--c-border)] pt-3">
@@ -398,7 +411,9 @@ function TierStrip({
               {plan.active && (
                 <>
                   <span className="tnum">{plan.next_run_date}</span>{" "}
-                  自動執行時會用當時最新的收盤（通常是前一個交易日）重算級距，金額可能與這裡不同；算不出級距時當天不買，隔天再試。
+                  自動執行時會用{" "}
+                  <span className="tnum">{decisionDate}</span>
+                  （扣款日前 {leadDays} 天）當天或之前最後一個交易日的收盤重算級距，金額可能與這裡不同；算不出級距時當天不買，隔天再試。
                 </>
               )}
             </p>
@@ -445,7 +460,7 @@ function TierRows({
 }) {
   return (
     <fieldset className="border border-[var(--c-border)] px-3 pb-3 pt-2">
-      <legend className="px-1 text-[length:var(--fs-micro)] font-semibold text-[var(--c-muted)]">
+      <legend className="px-1 text-[length:var(--fs-micro)] font-medium text-[var(--c-muted)]">
         {legend}
       </legend>
       <div className="grid grid-cols-[auto_1fr_1fr] items-center gap-x-2 gap-y-2 text-[length:var(--fs-micro)] text-[var(--c-muted)]">
@@ -489,7 +504,7 @@ function TierRows({
 function TierConfigFields() {
   return (
     <div className="flex flex-col gap-3">
-      <label className="flex flex-col gap-[7px] text-[length:var(--fs-micro)] font-semibold text-[var(--c-muted)] sm:max-w-[calc(50%-0.375rem)]">
+      <label className="flex flex-col gap-2 text-[length:var(--fs-micro)] font-medium text-[var(--c-muted)] sm:max-w-[calc(50%-0.375rem)]">
         均線天數（20-500）
         <input
           name="tierMaLength"
@@ -499,6 +514,19 @@ function TierConfigFields() {
           step="1"
           required
           defaultValue={DEFAULT_DCA_TIER_CONFIG.maLength}
+          className={`field ${controlFieldH} py-0`}
+        />
+      </label>
+      <label className="flex flex-col gap-[7px] text-[length:var(--fs-micro)] font-semibold text-[var(--c-muted)] sm:max-w-[calc(50%-0.375rem)]">
+        扣款日前幾天決定金額（0-{MAX_DECISION_LEAD_DAYS}）
+        <input
+          name="tierLeadDays"
+          type="number"
+          min="0"
+          max={MAX_DECISION_LEAD_DAYS}
+          step="1"
+          required
+          defaultValue={DEFAULT_DECISION_LEAD_DAYS}
           className={`field ${controlFieldH} py-0`}
         />
       </label>
@@ -522,7 +550,7 @@ function TierConfigFields() {
       </div>
       <p className="text-[length:var(--fs-micro)] font-normal leading-5 text-[var(--c-muted)]">
         {
-          "預設值與 TradingView 指標「DCA 七級距加減碼 v2 (含息序列)」相同。上面的「每次金額」是 1 倍時的基準金額，建議金額取整到百元；回撤與高於均線同時成立時以回撤為準。排程日的自動執行會用當時最新的收盤（通常是前一個交易日）重算級距後買入；算不出級距時當天不買，隔天再試。"
+          "預設值與 TradingView 指標「DCA 七級距加減碼 v2 (含息序列)」相同。上面的「每次金額」是 1 倍時的基準金額，建議金額取整到百元；回撤與高於均線同時成立時以回撤為準。「扣款日前幾天決定金額」是你在券商改金額的那天：例如每月 15 日扣款、10 日收盤後看指標改金額，就填 5。排程日的自動執行會用那天（遇假日則是之前最後一個交易日）的收盤重算級距後買入，與你看到的指標一致；算不出級距時當天不買，隔天再試。"
         }
       </p>
     </div>
@@ -556,7 +584,7 @@ export function AddRecurringPlanForm({
       >
         <input type="hidden" name="accountId" value={accountId} />
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <label className="flex flex-col gap-[7px] text-[length:var(--fs-micro)] font-semibold text-[var(--c-muted)]">
+          <label className="flex flex-col gap-2 text-[length:var(--fs-micro)] font-medium text-[var(--c-muted)]">
             每次金額（TWD）
             <input
               name="amount"
@@ -568,7 +596,7 @@ export function AddRecurringPlanForm({
               className={`field ${controlFieldH} py-0`}
             />
           </label>
-          <label className="flex flex-col gap-[7px] text-[length:var(--fs-micro)] font-semibold text-[var(--c-muted)]">
+          <label className="flex flex-col gap-2 text-[length:var(--fs-micro)] font-medium text-[var(--c-muted)]">
             每期手續費（TWD，留空 = 0）
             <input
               name="fee"
@@ -582,7 +610,7 @@ export function AddRecurringPlanForm({
               內含於每次金額，扣掉後才換算股數。
             </span>
           </label>
-          <label className="flex flex-col gap-[7px] text-[length:var(--fs-micro)] font-semibold text-[var(--c-muted)]">
+          <label className="flex flex-col gap-2 text-[length:var(--fs-micro)] font-medium text-[var(--c-muted)]">
             每月幾日扣款（1-28）
             <input
               name="dayOfMonth"
@@ -595,7 +623,7 @@ export function AddRecurringPlanForm({
             />
           </label>
         </div>
-        <label className="flex flex-col gap-[7px] text-[length:var(--fs-micro)] font-semibold text-[var(--c-muted)]">
+        <label className="flex flex-col gap-2 text-[length:var(--fs-micro)] font-medium text-[var(--c-muted)]">
           起始日期（留空 = 今天）
           <input
             name="startDate"
@@ -603,7 +631,7 @@ export function AddRecurringPlanForm({
             className={`field ${controlFieldH} py-0`}
           />
         </label>
-        <label className="flex flex-col gap-[7px] text-[length:var(--fs-micro)] font-semibold text-[var(--c-muted)]">
+        <label className="flex flex-col gap-2 text-[length:var(--fs-micro)] font-medium text-[var(--c-muted)]">
           備註（選填）
           <input
             name="note"
@@ -614,8 +642,8 @@ export function AddRecurringPlanForm({
         </label>
         {tierAvailable && (
           <>
-            <fieldset className="text-[length:var(--fs-micro)] font-semibold text-[var(--c-muted)]">
-              <legend className="mb-[7px]">金額模式</legend>
+            <fieldset className="text-[length:var(--fs-micro)] font-medium text-[var(--c-muted)]">
+              <legend className="mb-2">金額模式</legend>
               <div className="flex gap-2">
                 <label className={tierModeLabelClass}>
                   <input

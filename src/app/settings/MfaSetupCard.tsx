@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { authErrorToZh } from "@/lib/auth-error-zh";
 import { useAnnounceValue } from "@/components/a11y/use-action-announce";
 
 /**
@@ -45,7 +46,7 @@ export function MfaSetupCard() {
   async function load() {
     setLoading(true);
     const { data, error: e } = await supabase.auth.mfa.listFactors();
-    if (e) setError(e.message);
+    if (e) setError(authErrorToZh(e, "讀不到驗證器，請重新整理"));
     setFactors((data?.totp ?? []) as Factor[]);
     setLoading(false);
   }
@@ -73,7 +74,7 @@ export function MfaSetupCard() {
     });
     setBusy(false);
     if (e || !data) {
-      setError(e?.message ?? "啟用失敗");
+      setError(authErrorToZh(e, "啟用失敗，請再試一次"));
       return;
     }
     setEnrollment({
@@ -96,7 +97,7 @@ export function MfaSetupCard() {
     });
     if (e1 || !ch) {
       setBusy(false);
-      setError(e1?.message ?? "challenge 失敗");
+      setError(authErrorToZh(e1, "無法開始驗證，請再試一次"));
       return;
     }
     const { error: e2 } = await supabase.auth.mfa.verify({
@@ -106,7 +107,7 @@ export function MfaSetupCard() {
     });
     setBusy(false);
     if (e2) {
-      setError(e2.message);
+      setError(authErrorToZh(e2, "驗證失敗，請再試一次"));
       return;
     }
     setEnrollment(null);
@@ -130,7 +131,7 @@ export function MfaSetupCard() {
     const { error: e } = await supabase.auth.mfa.unenroll({ factorId });
     setBusy(false);
     if (e) {
-      setError(e.message);
+      setError(authErrorToZh(e, "停用失敗，請再試一次"));
       return;
     }
     setConfirmFactorId(null);
@@ -154,7 +155,7 @@ export function MfaSetupCard() {
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-4 py-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-4 py-3">
         <div className="min-w-0">
           <span className="text-[length:var(--fs-md)] font-medium text-[var(--c-text)]">
             雙因素驗證 (MFA)
@@ -249,7 +250,7 @@ export function MfaSetupCard() {
 
       {/* 已啟用：顯示 done card */}
       {verified && (
-        <div className="flex flex-wrap items-center justify-between gap-3.5 border border-[var(--c-up)] bg-[var(--c-surface-soft)] px-4 py-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-4 border border-[var(--c-up)] bg-[var(--c-surface-soft)] px-4 py-3">
           <span className="text-[length:var(--fs-sm)] text-[var(--c-text)]">
             MFA 已啟用，下次登入會要求驗證碼。
           </span>
@@ -332,7 +333,7 @@ export function MfaSetupCard() {
       )}
 
       {error && (
-        <p role="alert" className="border border-[var(--c-down)] px-3.5 py-2.5 text-[length:var(--fs-sm)] text-[var(--c-down)]">
+        <p role="alert" className="border border-[var(--c-down)] px-4 py-2.5 text-[length:var(--fs-sm)] text-[var(--c-down)]">
           {error}
         </p>
       )}

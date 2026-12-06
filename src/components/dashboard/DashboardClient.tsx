@@ -10,6 +10,7 @@ import { AllocationCard } from "./AllocationCard";
 import { MetricsCard } from "./MetricsCard";
 import { Holdings } from "./Holdings";
 import { StickySummary } from "./StickySummary";
+import { AiPanel, type AiBrief } from "./AiPanel";
 export type {
   DashSummary,
   AllocTarget,
@@ -21,9 +22,12 @@ import type { DashboardData } from "./types";
 export function DashboardClient({
   data,
   demo = false,
+  ai,
 }: {
   data: DashboardData;
   demo?: boolean;
+  /** 只有 admin 會傳；undefined 時不顯示 AI 區塊。 */
+  ai?: { brief: AiBrief; briefFailed?: boolean };
 }) {
   const summary = data.summary;
 
@@ -37,7 +41,7 @@ export function DashboardClient({
   const heroRef = useRef<HTMLDivElement>(null);
 
   if (!demo && data.holdings.length === 0) {
-    return <FirstRun />;
+    return <FirstRun archivedCount={data.archivedCount} />;
   }
 
   const allocation = (
@@ -178,22 +182,59 @@ export function DashboardClient({
             內容欄寬收在 640px：四格數字撐滿 1144px 會稀得讀不成一組。
             /demo 例外：被動收入搬到右欄並排（split），兩欄各約 550px，右半不再空著。 */}
         <section className="mt-10 border-t border-[var(--c-border)] pt-7">
-          {metricsHasContent ? (
-            <div className={demo ? "" : "max-w-[640px]"}>
-              <MetricsCard s={summary} split={demo} />
-            </div>
-          ) : (
-            <p className="text-[length:var(--fs-sm)] text-[var(--c-faint)]">
-              TWR、回撤與 Sharpe 會在每日淨值快照滿 30 天後顯示。
-            </p>
-          )}
+          {/* admin 的 AI 區塊放在績效指標右側：640px 欄寬之外原本是空的。
+              併進同一個 section 而不是另開一個，因為 .ledger 的子元素數就是進場節奏的階數。
+              窄於 lg 時改成上下排。 */}
+          <div
+            className={
+              ai
+                ? "grid gap-y-10 lg:grid-cols-[minmax(0,640px)_minmax(0,1fr)] lg:gap-x-12"
+                : ""
+            }
+          >
+            {metricsHasContent ? (
+              <div className={demo ? "" : "max-w-[640px]"}>
+                <MetricsCard s={summary} split={demo} />
+              </div>
+            ) : (
+              <p className="text-[length:var(--fs-sm)] text-[var(--c-faint)]">
+                TWR、回撤與 Sharpe 會在每日淨值快照滿 30 天後顯示。
+              </p>
+            )}
+            {ai && <AiPanel brief={ai.brief} failed={ai.briefFailed} />}
+          </div>
         </section>
   </div>
     </>
   );
 }
 
-function FirstRun() {
+/**
+ * 沒有有效帳戶時的首頁。帳戶全都封存的人不是新手，不該叫他「從第一個資產開始」，
+ * 改成告訴他帳戶都還在、去哪裡看。CSV 匯入要對得上既有帳戶名稱，
+ * 一個帳戶都沒有時按下去只會失敗，所以這裡不放匯入鍵，只說先建帳戶。
+ */
+function FirstRun({ archivedCount }: { archivedCount: number }) {
+  if (archivedCount > 0) {
+    return (
+      <section className="mx-auto mt-14 max-w-[520px] rounded-[var(--r-card)] border border-[var(--c-border)] bg-[var(--c-surface)] px-6 py-11 text-center sm:px-8">
+        <h2 className="text-[length:var(--fs-xl)] font-medium tracking-[-0.02em]">
+          <span className="tnum">{archivedCount}</span> 個帳戶都已封存
+        </h2>
+        <p className="mt-2 text-[length:var(--fs-sm)] leading-relaxed text-[var(--c-muted)]">
+          封存的帳戶和紀錄都還在，只是不算進總資產。到帳戶頁按「取消封存」就會回來。
+        </p>
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+          <Link href="/?archived=1" className="btn btn-primary">
+            查看封存帳戶
+          </Link>
+          <Link href="/accounts/new" className="btn btn-outline">
+            建立新帳戶
+          </Link>
+        </div>
+      </section>
+    );
+  }
   return (
     <section className="mx-auto mt-14 max-w-[520px] rounded-[var(--r-card)] border border-[var(--c-border)] bg-[var(--c-surface)] px-6 py-11 text-center sm:px-8">
       <svg
@@ -206,12 +247,12 @@ function FirstRun() {
       >
         <path d="M8 1 L15 8 L8 15 L1 8 Z" />
       </svg>
-      <h2 className="mt-4 text-[length:var(--fs-xl)] font-semibold tracking-[-0.02em]">
+      <h2 className="mt-4 text-[length:var(--fs-xl)] font-medium tracking-[-0.02em]">
         從第一個資產開始
       </h2>
       <p className="mt-2 text-[length:var(--fs-sm)] leading-relaxed text-[var(--c-muted)]">
         建立帳戶後，這裡會開始累積淨值趨勢、損益、配置與大盤對照。
-        已有歷史紀錄時，也可以直接從 CSV 匯入。
+        已有歷史紀錄的話，先建好同名帳戶，再到「活動紀錄」匯入 CSV。
       </p>
       <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
         <Link
@@ -219,12 +260,6 @@ function FirstRun() {
           className="btn btn-primary"
         >
           建立第一個帳戶
-        </Link>
-        <Link
-          href="/activity"
-          className="btn btn-outline"
-        >
-          匯入 CSV
         </Link>
       </div>
     </section>

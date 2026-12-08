@@ -12,7 +12,8 @@
     "test:unit": "vitest run --config vitest.unit.config.ts",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:watch": "vitest",
-    "dca:precheck": "node --env-file=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/ts-path-hooks.mjs scripts/dca-precheck.ts"
+    "dca:precheck": "node --env-file=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/ts-path-hooks.mjs scripts/dca-precheck.ts",
+    "t0:summary": "node --env-file=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/ts-path-hooks.mjs scripts/t0-summary.ts"
   },
   "dependencies": {
     "@sentry/nextjs": "^10.65.0",

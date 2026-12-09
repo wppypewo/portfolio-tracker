@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { Client } from "pg";
-import { resetAndApply } from "./integration-test-db";
+import { resetAndApply, toDate } from "./integration-test-db";
 
 const url = process.env.TEST_DATABASE_URL;
 const ACCOUNT_ID = "11111111-1111-1111-1111-111111111111";
@@ -245,7 +245,7 @@ describe.skipIf(!url)("reverse_transaction_mutation (integration)", () => {
       (await db.query("select * from recurring_plan_runs")).rowCount,
     ).toBe(0);
     const plan = (await db.query("select * from recurring_plans")).rows[0];
-    expect(plan.next_run_date.toISOString().slice(0, 10)).toBe("2026-07-05");
+    expect(toDate(plan.next_run_date)).toBe("2026-07-05");
     expect(plan.last_run_date).toBeNull();
   });
 

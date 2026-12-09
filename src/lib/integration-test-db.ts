@@ -2,6 +2,11 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Client } from "pg";
 
+// pg 把 SQL DATE 讀成本機午夜。用同一時區取年月日，保留資料庫的日曆日期。
+export function toDate(value: string | Date): string {
+  return value instanceof Date ? value.toLocaleDateString("en-CA") : value.slice(0, 10);
+}
+
 /**
  * 整合測試的資料庫起手式：先把 schema 清成空白，再依序套用 SQL 檔。
  *

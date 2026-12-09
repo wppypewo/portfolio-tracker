@@ -1,3 +1,5 @@
+import { formatTaipeiDate } from "./dates";
+
 export type ReplayAccount = {
   id: string;
   name: string;
@@ -358,7 +360,7 @@ function holdingAsSnapshot(holding: ReplayHolding): ReplaySnapshot {
 
 function taipeiDate(value: string): string {
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
-  return new Date(value).toLocaleDateString("en-CA", { timeZone: "Asia/Taipei" });
+  return formatTaipeiDate(value);
 }
 
 function numberOrNull(value: number | null | undefined): number | null {

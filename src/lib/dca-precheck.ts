@@ -9,6 +9,7 @@
  * 不寫買進、賣出、加碼、減碼、再平衡這類建議句。
  */
 
+import { shiftDate } from "./dates";
 import type { DcaTierStatus } from "./dca-tier-status";
 import type { CronTierAmount } from "./recurring-tier-amount";
 // 只 import 型別：weekly-brief 會連帶載入 gemini.ts，它的 parameter property
@@ -23,12 +24,7 @@ export function valueOf(a: BriefAccount): number {
   return Number(a.quantity) * unit * fx;
 }
 
-/** YYYY-MM-DD 加減天數，與 weekly-brief.ts 的 shiftDate 相同。 */
-export function shiftDate(date: string, days: number): string {
-  const d = new Date(`${date}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
+export { shiftDate } from "./dates";
 
 /** 權重比較的基準：約一個月前，取每個帳戶 ≤ 這天的最新快照。 */
 export const PRECHECK_BASELINE_DAYS = 30;

@@ -1,11 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Suspense, use, useMemo, useState } from "react";
+import type { DashboardComparison } from "./types";
 import {
   BenchChart,
   TrendChart,
   type BenchSeries,
-  type PerfPoint,
   type SeriesPoint,
 } from "./DashboardCharts";
 import { RANGES, sliceByRange, sliceToCommonStart } from "./chart-data";
@@ -13,17 +13,13 @@ import { PICK_OFF, PICK_ON, sign, TONE_TEXT, toneCls } from "./shared";
 
 export function TrendSection({
   series,
-  perf,
+  comparison,
   benchmarks,
-  hasPerf,
-  benchNotice,
   today,
 }: {
   series: SeriesPoint[];
-  perf: PerfPoint[];
+  comparison: DashboardComparison | Promise<DashboardComparison>;
   benchmarks: BenchSeries[];
-  hasPerf: boolean;
-  benchNotice?: string | null;
   today: string;
 }) {
   const [range, setRange] = useState("6M");
@@ -39,22 +35,7 @@ export function TrendSection({
     () => sliceByRange(series, range, today),
     [series, range, today],
   );
-  const perfInRange = useMemo(
-    () => sliceByRange(perf, range, today),
-    [perf, range, today],
-  );
-  const perfSliced = useMemo(() => {
-    const keys = [
-      "portfolio",
-      ...benchmarks
-        .filter((benchmark) => active[benchmark.key])
-        .map((benchmark) => benchmark.key),
-    ];
-    return sliceToCommonStart(perfInRange, keys);
-  }, [perfInRange, benchmarks, active]);
-
   const enoughValue = sliced.length >= 2;
-  const enoughBench = perfSliced.length >= 2;
   const change = enoughValue
     ? sliced[sliced.length - 1].value - sliced[0].value
     : 0;
@@ -62,7 +43,7 @@ export function TrendSection({
   return (
     /* 二級容器。與上方持倉帳本只隔 16px：兩者同級，讀起來要成一組。
        survey-frame 的角標畫在框外，所以這裡不能 overflow-hidden。 */
-    <section className="survey-frame mt-4 border border-[var(--c-border)] bg-[var(--c-surface)]">
+    <section id="trend" tabIndex={-1} className="max-md:scroll-mt-11 survey-frame mt-4 border border-[var(--c-border)] bg-[var(--c-surface)]">
       <div className="flex flex-col gap-4 px-4 pb-2 pt-5 sm:flex-row sm:items-start sm:justify-between sm:px-6 sm:pt-6">
         <div>
           <h2 className="text-[length:var(--fs-lg)] font-medium tracking-[-0.015em]">
@@ -115,7 +96,7 @@ export function TrendSection({
             </div>
           </div>
 
-        {hasPerf && (
+        {("then" in comparison || comparison.hasPerf) && (
           /* 分段控制：一條髮絲線框住，段與段之間是分隔線，不再是「底座裡放藥丸」。 */
           <div role="group" aria-label="圖表模式" className="inline-flex self-start divide-x divide-[var(--c-border)] border border-[var(--c-line-strong)]">
             {(["value", "bench"] as const).map((item) => (
@@ -142,7 +123,54 @@ export function TrendSection({
         ) : (
           <ChartEmpty>此區間快照不足兩天。</ChartEmpty>
         )
-      ) : enoughBench ? (
+      ) : (
+        <Suspense fallback={<ChartEmpty><span role="status">大盤對照載入中…</span></ChartEmpty>}>
+          <ComparisonPanel
+            comparison={comparison}
+            benchmarks={benchmarks}
+            active={active}
+            range={range}
+            today={today}
+            onToggle={(key) => setActive((current) => ({ ...current, [key]: !current[key] }))}
+          />
+        </Suspense>
+      )}
+      {mode === "value" && <div className="h-3" aria-hidden="true" />}
+    </section>
+  );
+}
+
+function ComparisonPanel({
+  comparison, benchmarks, active, range, today, onToggle,
+}: {
+  comparison: DashboardComparison | Promise<DashboardComparison>;
+  benchmarks: BenchSeries[];
+  active: Record<string, boolean>;
+  range: string;
+  today: string;
+  onToggle: (key: string) => void;
+}) {
+  const { perf, hasPerf, benchNotice } = "then" in comparison ? use(comparison) : comparison;
+  const perfInRange = useMemo(
+    () => sliceByRange(perf, range, today),
+    [perf, range, today],
+  );
+  const perfSliced = useMemo(() => {
+    const keys = [
+      "portfolio",
+      ...benchmarks
+        .filter((benchmark) => active[benchmark.key])
+        .map((benchmark) => benchmark.key),
+    ];
+    return sliceToCommonStart(perfInRange, keys);
+  }, [perfInRange, benchmarks, active]);
+
+  if (!hasPerf) {
+    return <ChartEmpty><span role="status">{benchNotice ?? "目前沒有可用的大盤對照資料。"}</span></ChartEmpty>;
+  }
+  return (
+    <>
+      {perfSliced.length >= 2 ? (
         <BenchChart
           key={`${range}-${perfSliced[0].date}`}
           data={perfSliced}
@@ -153,51 +181,32 @@ export function TrendSection({
       ) : (
         <ChartEmpty>啟用的線沒有共同起算資料。</ChartEmpty>
       )}
-
-      {mode === "bench" && benchNotice && (
-        <p
-          className="px-4 text-[length:var(--fs-micro)] text-[var(--c-faint)] sm:px-6"
-          role="status"
-        >
+      {benchNotice && (
+        <p className="px-4 text-[length:var(--fs-micro)] text-[var(--c-faint)] sm:px-6" role="status">
           {benchNotice}
         </p>
       )}
-
-      {mode === "bench" ? (
-        <div className="mt-2 border-t border-[var(--c-border)] px-4 py-3 sm:px-6">
-          <div className="hide-scrollbar flex gap-1.5 overflow-x-auto pb-1">
+      <div className="mt-2 border-t border-[var(--c-border)] px-4 py-3 sm:px-6">
+        <div className="hide-scrollbar flex gap-1.5 overflow-x-auto pb-1">
+          <LegendButton
+            on={active.portfolio}
+            color="var(--c-accent)"
+            label="我的組合"
+            onClick={() => onToggle("portfolio")}
+          />
+          {benchmarks.map((benchmark) => (
             <LegendButton
-              on={active.portfolio}
-              color="var(--c-accent)"
-              label="我的組合"
-              onClick={() =>
-                setActive((current) => ({
-                  ...current,
-                  portfolio: !current.portfolio,
-                }))
-              }
+              key={benchmark.key}
+              on={active[benchmark.key]}
+              color={benchmark.color}
+              dash={benchmark.dash}
+              label={benchmark.label}
+              onClick={() => onToggle(benchmark.key)}
             />
-            {benchmarks.map((benchmark) => (
-              <LegendButton
-                key={benchmark.key}
-                on={active[benchmark.key]}
-                color={benchmark.color}
-                dash={benchmark.dash}
-                label={benchmark.label}
-                onClick={() =>
-                  setActive((current) => ({
-                    ...current,
-                    [benchmark.key]: !current[benchmark.key],
-                  }))
-                }
-              />
-            ))}
-          </div>
+          ))}
         </div>
-      ) : (
-        <div className="h-3" aria-hidden="true" />
-      )}
-    </section>
+      </div>
+    </>
   );
 }
 

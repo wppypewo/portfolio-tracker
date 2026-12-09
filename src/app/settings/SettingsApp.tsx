@@ -608,7 +608,7 @@ function NotifInner({ isAdmin }: { isAdmin: boolean }) {
         <Tag>尚未開放</Tag>
       </Row>
       <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-        <LinkCard href="/alerts" label="警示設定" />
+        <LinkCard href="/alerts" label="警示規則" />
         <LinkCard href="/notifications" label="通知中心" />
         {isAdmin && (
           <LinkCard href="/admin/allowlist" label="使用者管理（admin）" />

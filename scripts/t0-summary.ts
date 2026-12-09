@@ -1,10 +1,10 @@
 // npm run -s t0:summary：使用 service client 讀取單一使用者的首頁資料。
-import { registerHooks } from "node:module";
-import type {
-  AccountRow,
-  CashflowRow,
-  IncomeRow,
-  SnapshotRow,
+import {
+  buildDashboardData,
+  type AccountRow,
+  type CashflowRow,
+  type IncomeRow,
+  type SnapshotRow,
 } from "@/lib/dashboard-data";
 import { fetchAllPages } from "@/lib/supabase/paginate";
 import { createServiceClient } from "@/lib/supabase/service";
@@ -18,27 +18,7 @@ function rows<T>(label: string, result: { data: T[]; error: unknown; truncated: 
   return result.data;
 }
 
-// Node 會把 dashboard-data 的行內型別匯入保留成空匯入，進而載入 TSX。
-// 僅在載入這個模組時，把該匯入指向儀表板實際宣告型別的 .ts 檔。
-async function loadDashboard() {
-  const dashboardUrl = import.meta.resolve("@/lib/dashboard-data");
-  const hook = registerHooks({
-    resolve(specifier, context, nextResolve) {
-      if (context.parentURL === dashboardUrl && specifier === "@/components/dashboard/DashboardClient") {
-        return nextResolve("@/components/dashboard/types", context);
-      }
-      return nextResolve(specifier, context);
-    },
-  });
-  try {
-    return await import("@/lib/dashboard-data");
-  } finally {
-    hook.deregister();
-  }
-}
-
 async function main() {
-  const { buildDashboardData } = await loadDashboard();
   const db = createServiceClient();
   // 首頁靠 RLS 限制使用者；服務端金鑰需先確定唯一的個人檔案。
   const profile = await db.from("profiles").select("id,allocation_targets").single();

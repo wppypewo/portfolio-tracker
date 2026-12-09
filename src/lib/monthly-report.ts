@@ -14,6 +14,7 @@ import {
   computeMaxDrawdown,
   computeTwr,
 } from "./metrics";
+import { formatTaipeiDate, shiftDate } from "./dates";
 import { computeXirr } from "./xirr";
 
 /**
@@ -70,7 +71,7 @@ export function getMonthBounds(month: string): MonthBounds | null {
 export function buildMonthlyReport({
   bounds,
   accounts,
-  snapshots,
+  snapshots: history,
   statusEvents,
   transactions,
   sourceTruncated = false,
@@ -82,6 +83,7 @@ export function buildMonthlyReport({
   transactions: ReplayTransaction[];
   sourceTruncated?: boolean;
 }): MonthlyReportResult {
+  const snapshots = reportSnapshots(history, bounds);
   const opening = replayPortfolioAsOf({
     targetDate: bounds.openingDate,
     accounts,
@@ -105,7 +107,8 @@ export function buildMonthlyReport({
   const attribution = attributePortfolioPeriod({
     opening,
     ending,
-    snapshots,
+    // 歸因逐帳戶加總的順序沿用來源資料，避免浮點加總與缺口順序改變。
+    snapshots: history,
     transactions,
     scopeContributionTwd: scope.contributionTwd,
     scopeWithdrawalTwd: scope.withdrawalTwd,
@@ -113,7 +116,7 @@ export function buildMonthlyReport({
   });
 
   const periodTransactions = transactions.filter((transaction) => {
-    const date = taipeiDate(transaction.createdAt);
+    const date = formatTaipeiDate(transaction.createdAt);
     return date > bounds.openingDate && date <= bounds.endDate;
   });
   const reportDates = new Set<string>([bounds.openingDate, bounds.endDate]);
@@ -124,19 +127,16 @@ export function buildMonthlyReport({
   }
   const metricSnapshots = [...reportDates]
     .sort()
-    .map((date) => ({
-      date,
-      value: replayPortfolioAsOf({
-        targetDate: date,
-        accounts,
-        snapshots,
-        statusEvents,
-      }).totalValueTwd,
-    }));
+    .map((date) => {
+      if (date === opening.targetDate) return { date, value: opening.totalValueTwd };
+      if (date === ending.targetDate) return { date, value: ending.totalValueTwd };
+      const replay = replayPortfolioAsOf({ targetDate: date, accounts, snapshots, statusEvents });
+      return { date, value: replay.totalValueTwd };
+    });
   const metricCashflows = periodTransactions
     .filter((transaction) => transaction.cashflowTwd != null && transaction.cashflowTwd !== 0)
     .map((transaction) => ({
-      date: taipeiDate(transaction.createdAt),
+      date: formatTaipeiDate(transaction.createdAt),
       amount: -Number(transaction.cashflowTwd),
     }));
   const hasScopeChange = scope.contributionTwd !== 0 || scope.withdrawalTwd !== 0;
@@ -231,6 +231,22 @@ export function buildMonthlyReport({
   };
 }
 
+// 月中任何一天的重播，只會用到當月快照與每個帳戶最近的期初估值。
+function reportSnapshots(history: ReplaySnapshot[], bounds: MonthBounds): ReplaySnapshot[] {
+  const opening = new Map<string, ReplaySnapshot>();
+  const period: ReplaySnapshot[] = [];
+  for (const row of history) {
+    if (row.date <= bounds.openingDate) {
+      const previous = opening.get(row.accountId);
+      if (!previous || previous.date < row.date) opening.set(row.accountId, row);
+    } else if (row.date <= bounds.endDate) {
+      period.push(row);
+    }
+  }
+  for (const row of opening.values()) period.push(row);
+  return period;
+}
+
 function allocationByClass(replay: PortfolioReplay): Record<string, number> {
   const result: Record<string, number> = {};
   if (replay.totalValueTwd <= 0) return result;
@@ -239,14 +255,4 @@ function allocationByClass(replay: PortfolioReplay): Record<string, number> {
       (result[holding.assetClass] ?? 0) + (holding.valueTwd / replay.totalValueTwd) * 100;
   }
   return result;
-}
-
-function shiftDate(value: string, days: number): string {
-  const date = new Date(`${value}T12:00:00+08:00`);
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toLocaleDateString("en-CA", { timeZone: "Asia/Taipei" });
-}
-
-function taipeiDate(value: string): string {
-  return new Date(value).toLocaleDateString("en-CA", { timeZone: "Asia/Taipei" });
 }

@@ -4,7 +4,8 @@ import { AppHeader } from "@/components/AppHeader";
 import { QuickAddFab } from "@/components/QuickAddFab";
 import { DashboardClient } from "@/components/dashboard/DashboardClient";
 import {
-  buildDashboardData,
+  buildDashboardOverview,
+  buildDashboardComparison,
   type AccountRow,
   type CashflowRow,
   type IncomeRow,
@@ -33,7 +34,7 @@ export default async function Home({
       data: { user },
     },
     unreadCount,
-    { data: accounts },
+    { data: accounts, error: accountsError },
   ] = await Promise.all([
     supabase.auth.getUser(),
     getUnreadCount(),
@@ -45,6 +46,7 @@ export default async function Home({
       .order("created_at", { ascending: true }),
   ]);
 
+  if (accountsError) throw new Error("無法讀取總覽帳戶");
   const allAccounts = (accounts ?? []) as AccountRow[];
   const activeAccounts = allAccounts.filter((account) => account.status !== "archived");
   const activeAccountIds = activeAccounts.map((account) => account.id);
@@ -65,7 +67,7 @@ export default async function Home({
               .range(from, to);
             return { data: res.data as CashflowRow[] | null, error: res.error };
           })
-        : Promise.resolve({ data: null as CashflowRow[] | null }),
+        : Promise.resolve({ data: [] as CashflowRow[], error: null, truncated: false }),
       hasActive
         ? fetchAllPages<IncomeRow>(async (from, to) => {
             const res = await supabase
@@ -77,7 +79,7 @@ export default async function Home({
               .range(from, to);
             return { data: res.data as IncomeRow[] | null, error: res.error };
           })
-        : Promise.resolve({ data: null as IncomeRow[] | null }),
+        : Promise.resolve({ data: [] as IncomeRow[], error: null, truncated: false }),
       supabase.from("profiles").select("allocation_targets").single(),
       // 逐頁取。這份快照是首頁淨值曲線與 TWR / XIRR / Sharpe / 回撤的來源，
       // 每天每帳戶一列，10 個帳戶約 100 天就撞到 max-rows 的 1000 列硬上限。
@@ -94,7 +96,7 @@ export default async function Home({
               .range(from, to);
             return { data: res.data as SnapshotRow[] | null, error: res.error };
           })
-        : Promise.resolve({ data: null as SnapshotRow[] | null }),
+        : Promise.resolve({ data: [] as SnapshotRow[], error: null, truncated: false }),
       // 首頁 AI 區塊要的最新一份週報；非 admin 不查。讀失敗不擋首頁，
       // 但要跟「還沒有週報」分開顯示，否則看起來像排程沒跑。
       admin
@@ -107,58 +109,33 @@ export default async function Home({
             .maybeSingle()
         : Promise.resolve({ data: null, error: null }),
     ]);
+  if ([cashflowResult, incomeResult, snapshotResult].some((result) => result.error || result.truncated)) {
+    throw new Error("總覽的現金流或快照資料不完整");
+  }
   const brief = (briefResult.data ?? null) as AiBrief;
   const briefFailed = briefResult.error != null;
 
-  const cashflowRows = cashflowResult.data;
-  const incomeRows = incomeResult.data;
-  const snapshotRows = (snapshotResult.data ?? []) as SnapshotRow[];
+  const snapshotRows = snapshotResult.data;
   const targets =
     ((profileResult.data?.allocation_targets ?? {}) as Record<string, number>) ||
     {};
 
-  // Benchmark 從第一筆 active portfolio 快照日起算。
-  const dates = new Set(snapshotRows.map((snapshot) => snapshot.snapshot_date));
-  const hasLine = dates.size >= 2;
-  const startDate = hasLine ? [...dates].sort()[0] : "";
-  const [tw0050, spyUsd, qqqUsd, btcTwd, fxHistory] = hasLine
-    ? await Promise.all([
-        fetchTwDailyClose("0050", startDate),
-        fetchUsDailyClose("SPY", startDate),
-        fetchUsDailyClose("QQQ", startDate),
-        fetchBtcDailyCloseTwd(startDate),
-        fetchUsdTwdHistory(startDate),
-      ])
-    : [[], [], [], [], []];
-
-  let benchNotice: string | null = null;
-  if (hasLine) {
-    const missing: string[] = [];
-    if (spyUsd.length === 0 || qqqUsd.length === 0 || fxHistory.length === 0) {
-      missing.push(
-        process.env.TWELVE_DATA_API_KEY
-          ? "SPY/QQQ"
-          : "SPY/QQQ（未設定 TWELVE_DATA_API_KEY）",
-      );
-    }
-    if (tw0050.length === 0) missing.push("0050");
-    if (btcTwd.length === 0) missing.push("BTC");
-    if (missing.length > 0) {
-      benchNotice = `${missing.join("、")} 目前取不到資料，對照線會缺席`;
-    }
-  }
-
-  const dashboard = buildDashboardData({
+  // 快照查詢依日期排序。先開始報價讀取，和組合運算共用同一次請求。
+  const firstDate = snapshotRows[0]?.snapshot_date;
+  const marketInputs = firstDate && firstDate !== snapshotRows.at(-1)?.snapshot_date
+    ? loadMarketInputs(firstDate)
+    : null;
+  const { overview, twrIndexSeries } = buildDashboardOverview({
     accounts: allAccounts,
     includeArchivedHoldings: showArchived,
-    cfRows: (cashflowRows ?? []) as CashflowRow[],
-    incomeRows: (incomeRows ?? []) as IncomeRow[],
+    cfRows: cashflowResult.data,
+    incomeRows: incomeResult.data,
     allocationTargets: targets,
     snapRows: snapshotRows,
-    bench: { tw0050, spy: spyUsd, qqq: qqqUsd, btc: btcTwd },
-    fxHistory,
-    benchNotice,
   });
+  const comparison = marketInputs
+    ? marketInputs.then((inputs) => buildDashboardComparison(twrIndexSeries, inputs))
+    : { perf: [], hasPerf: false };
 
   return (
     <div className="min-h-dvh bg-[var(--c-page)] text-[var(--c-text)]">
@@ -182,8 +159,29 @@ export default async function Home({
       />
 
       <main id="main" tabIndex={-1} className="mx-auto max-w-[1200px] px-4 pb-28 pt-5 sm:px-6 sm:pt-7 lg:px-7 lg:pt-8">
-        <DashboardClient data={dashboard} ai={admin ? { brief, briefFailed } : undefined} />
+        <DashboardClient data={overview} comparison={comparison} ai={admin ? { brief, briefFailed } : undefined} />
       </main>
     </div>
   );
+}
+
+async function loadMarketInputs(startDate: string) {
+  const [tw0050, spy, qqq, btc, fxHistory] = await Promise.all([
+    fetchTwDailyClose("0050", startDate),
+    fetchUsDailyClose("SPY", startDate),
+    fetchUsDailyClose("QQQ", startDate),
+    fetchBtcDailyCloseTwd(startDate),
+    fetchUsdTwdHistory(startDate),
+  ]);
+  const missing: string[] = [];
+  if (!spy.length || !qqq.length || !fxHistory.length) {
+    missing.push(process.env.TWELVE_DATA_API_KEY ? "SPY/QQQ" : "SPY/QQQ（未設定 TWELVE_DATA_API_KEY）");
+  }
+  if (!tw0050.length) missing.push("0050");
+  if (!btc.length) missing.push("BTC");
+  return {
+    bench: { tw0050, spy, qqq, btc },
+    fxHistory,
+    benchNotice: missing.length ? `${missing.join("、")} 目前取不到資料，對照線會缺席` : null,
+  };
 }

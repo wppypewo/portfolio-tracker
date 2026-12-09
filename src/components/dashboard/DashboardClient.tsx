@@ -17,14 +17,16 @@ export type {
   Holding,
   DashboardData,
 } from "./types";
-import type { DashboardData } from "./types";
+import type { DashboardComparison, DashboardOverview } from "./types";
 
 export function DashboardClient({
   data,
+  comparison,
   demo = false,
   ai,
 }: {
-  data: DashboardData;
+  data: DashboardOverview;
+  comparison: DashboardComparison | Promise<DashboardComparison>;
   demo?: boolean;
   /** 只有 admin 會傳；undefined 時不顯示 AI 區塊。 */
   ai?: { brief: AiBrief; briefFailed?: boolean };
@@ -77,6 +79,17 @@ export function DashboardClient({
       <div className="ledger flex flex-col">
         <div ref={heroRef}>
           <Hero s={summary} series={data.series} demo={demo} />
+          <nav aria-label="總覽區段" className="flex gap-4 border-t border-[var(--c-border)] md:hidden">
+            {[
+              ["holdings", "持倉"],
+              ["allocation", "配置"],
+              ["trend", "趨勢"],
+            ].map(([id, label]) => (
+              <a key={id} href={`#${id}`} className="inline-flex min-h-11 items-center px-1 text-[length:var(--fs-sm)] font-medium text-[var(--c-accent)] underline underline-offset-4">
+                {label}
+              </a>
+            ))}
+          </nav>
         </div>
 
         {/* 容器底色透出成 1px 分隔線，四格之間有線、外圍沒有框。
@@ -151,7 +164,7 @@ export function DashboardClient({
             760+20+344；再窄就會逼表格長出橫向捲軸，所以以下改成上下堆疊
             （堆疊時配置仍緊接在持倉之後，不再隔著整張趨勢圖）。 */}
         <section className="survey-frame mt-9 border border-[var(--c-border)] bg-[var(--c-surface)] min-[1180px]:grid min-[1180px]:grid-cols-[minmax(760px,1fr)_344px]">
-          <div className="flex min-w-0 flex-col">
+          <div id="holdings" tabIndex={-1} className="flex min-w-0 flex-col max-md:scroll-mt-11">
             <Holdings
               demo={demo}
               fitTable={demo}
@@ -163,17 +176,15 @@ export function DashboardClient({
               activeCls={activeCls}
             />
           </div>
-          <div className="border-t border-[var(--c-border)] px-4 py-5 sm:px-6 min-[1180px]:border-l min-[1180px]:border-t-0 min-[1180px]:py-6">
+          <div id="allocation" tabIndex={-1} className="max-md:scroll-mt-11 border-t border-[var(--c-border)] px-4 py-5 sm:px-6 min-[1180px]:border-l min-[1180px]:border-t-0 min-[1180px]:py-6">
             {allocation}
           </div>
         </section>
 
         <TrendSection
           series={data.series}
-          perf={data.perf}
+          comparison={comparison}
           benchmarks={data.benchmarks}
-          hasPerf={data.hasPerf}
-          benchNotice={data.benchNotice}
           today={data.today}
         />
 

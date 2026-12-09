@@ -129,8 +129,8 @@ export default async function AlertsPage() {
         </Link>
         <PageHead
           className="mt-4"
-          label="提醒規則"
-          title="提醒"
+          label="提醒"
+          title="警示規則"
           sub="價格突破 / 跌破，或配置偏離目標時，在通知中心收到提醒。"
           action={
             <div className="text-right">

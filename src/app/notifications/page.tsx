@@ -76,8 +76,8 @@ export default async function NotificationsPage() {
         </Link>
         <PageHead
           className="mt-4"
-          label="通知中心"
-          title="通知"
+          label="通知"
+          title="通知中心"
           sub={
             <>
               提醒觸發紀錄，最近 200 筆
@@ -98,7 +98,7 @@ export default async function NotificationsPage() {
               href="/alerts"
               className="text-[var(--c-accent)] underline underline-offset-4"
             >
-              提醒
+              警示規則
             </Link>
             {" "}建立規則，每日抓價後觸發就會出現在這裡。
           </EmptyPlot>

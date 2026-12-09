@@ -32,7 +32,8 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          # 與 Vercel 正式環境一致，讓 Supabase 用戶端使用原生 WebSocket。
+          node-version: '24'
           cache: 'npm'
 
       - name: Install dependencies

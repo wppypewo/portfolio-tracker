@@ -1,7 +1,7 @@
 import { AppHeader } from "@/components/AppHeader";
 import { PageHead, Panel, Stat, StatStrip, SurveyLabel, Tag } from "@/components/survey";
 import { ASSET_CLASS_LABEL } from "@/lib/dashboard-data";
-import { todayTaipei } from "@/lib/dates";
+import { shiftDate, todayTaipei } from "@/lib/dates";
 import { fmtFull, fmtNum } from "@/lib/format";
 import type {
   AccountStatusEvent,
@@ -87,16 +87,18 @@ export default async function MonthlyReportPage({
   if (!bounds || bounds.startDate > today) bounds = getMonthBounds(currentMonth)!;
   if (bounds.month === currentMonth) bounds = { ...bounds, endDate: today };
 
+  const startTime = `${bounds.startDate}T00:00:00+08:00`;
+  const endExclusive = `${shiftDate(bounds.endDate, 1)}T00:00:00+08:00`;
   const supabase = await createClient();
   const [
     {
       data: { user },
     },
     unreadCount,
-    { data: accountData },
-    { data: snapshotData, truncated: snapshotTruncated },
-    { data: statusData, truncated: statusTruncated },
-    { data: transactionData, truncated: transactionTruncated },
+    { data: accountData, error: accountError },
+    { data: snapshotData, truncated: snapshotTruncated, error: snapshotError },
+    { data: statusData, truncated: statusTruncated, error: statusError },
+    { data: transactionData, truncated: transactionTruncated, error: transactionError },
     { data: newDecisionData },
     { data: dueDecisionData },
     { data: reviewData },
@@ -106,7 +108,7 @@ export default async function MonthlyReportPage({
     supabase
       .from("accounts")
       .select("id,name,asset_class,symbol,price_market,created_at")
-      .lte("created_at", `${bounds.endDate}T23:59:59+08:00`)
+      .lt("created_at", endExclusive)
       .order("created_at", { ascending: true }),
     // 逐頁取：`.limit(10_000)` 會被 PostgREST 的 max-rows（預設 1000）壓回去，
     // 而原本的截斷判定 `length >= LIMIT` 在硬上限之下永遠不成立——
@@ -127,7 +129,7 @@ export default async function MonthlyReportPage({
       const res = await supabase
         .from("account_status_history")
         .select("account_id,status,effective_at,source")
-        .lte("effective_at", `${bounds.endDate}T23:59:59+08:00`)
+        .lt("effective_at", endExclusive)
         // 由新到舊：撞到筆數上限時被砍的是最舊那段（缺口訊息也這樣寫），
         // 期末重播要用的最新資料一定拿得到。下游重播函式都自己排序，不依賴這裡的順序。
         .order("effective_at", { ascending: false })
@@ -139,8 +141,8 @@ export default async function MonthlyReportPage({
       const res = await supabase
         .from("transactions")
         .select("account_id,type,cashflow_twd,realized_pnl,created_at")
-        .gt("created_at", `${bounds.openingDate}T23:59:59+08:00`)
-        .lte("created_at", `${bounds.endDate}T23:59:59+08:00`)
+        .gte("created_at", startTime)
+        .lt("created_at", endExclusive)
         .order("created_at", { ascending: true })
         .order("id", { ascending: true })
         .range(from, to);
@@ -162,11 +164,14 @@ export default async function MonthlyReportPage({
     supabase
       .from("decision_reviews")
       .select("reviewed_at,decision_quality,reflection,investment_decisions(asset_name)")
-      .gte("reviewed_at", `${bounds.startDate}T00:00:00+08:00`)
-      .lte("reviewed_at", `${bounds.endDate}T23:59:59+08:00`)
+      .gte("reviewed_at", startTime)
+      .lt("reviewed_at", endExclusive)
       .order("reviewed_at", { ascending: true }),
   ]);
 
+  if (accountError || snapshotError || statusError || transactionError) {
+    throw new Error("月報的帳戶、快照或交易資料不完整");
+  }
   const accounts = ((accountData ?? []) as AccountRow[]).map<ReplayAccount>((account) => ({
     id: account.id,
     name: account.name,

@@ -2,7 +2,7 @@ import { DemoV1Header } from "@/components/DemoV1Header";
 import { PageHead, Panel, Stat, StatStrip, Tag } from "@/components/survey";
 import { todayTaipei } from "@/lib/dates";
 import { demoMetadata } from "@/lib/demo-metadata";
-import { buildDemoV1Data, type DemoDecision } from "@/lib/demo-v1-data";
+import { buildDemoDecisions, type DemoDecision } from "@/lib/demo-v1-data";
 
 export const metadata = demoMetadata("決策日誌", "決策日誌示範：每筆加碼、續抱或不採取都記下理由與檢討日，到期後回頭對照當初的判斷。");
 
@@ -14,32 +14,32 @@ const typeLabel: Record<string, string> = {
 
 export default function DemoDecisionsPage() {
   const today = todayTaipei();
-  const data = buildDemoV1Data(today);
-  const isDue = (decision: (typeof data.decisions)[number]) =>
+  const decisions = buildDemoDecisions(today);
+  const isDue = (decision: DemoDecision) =>
     decision.status === "open" && decision.reviewDate <= today;
-  const dueCount = data.decisions.filter(isDue).length;
-  const reviewedCount = data.decisions.filter((decision) => decision.status === "reviewed").length;
+  const dueCount = decisions.filter(isDue).length;
+  const reviewedCount = decisions.filter((decision) => decision.status === "reviewed").length;
   return (
     <div className="min-h-dvh bg-[var(--c-page)] text-[var(--c-text)]">
       <DemoV1Header active="decisions" />
       <main id="main" tabIndex={-1} className="mx-auto max-w-[1200px] px-4 pb-24 pt-5 sm:px-6 sm:pt-7 lg:px-7 lg:pt-8">
         <PageHead
-          label={`示範資料 · ${data.decisions.length} 筆決策`}
+          label={`示範資料 · ${decisions.length} 筆決策`}
           title="決策日誌"
           sub="固定假資料展示追蹤中、到期與已完成檢討三種狀態。"
         />
         <StatStrip cols={3} className="mt-6 grid-cols-3">
-          <Stat label="追蹤中" value={<>{data.decisions.length - dueCount - reviewedCount}<Unit /></>} />
+          <Stat label="追蹤中" value={<>{decisions.length - dueCount - reviewedCount}<Unit /></>} />
           <Stat label="檢討到期" value={<>{dueCount}<Unit /></>} />
           <Stat label="已檢討" value={<>{reviewedCount}<Unit /></>} />
         </StatStrip>
-        <ReviewTimeline decisions={data.decisions} today={today} />
+        <ReviewTimeline decisions={decisions} today={today} />
         {/* 窄螢幕每筆一張直向卡；寬螢幕改成帳冊列：標的｜依據與檢討｜檢討狀態。
             三欄並排的卡片會被最長那筆（有檢討的）撐成同高，短的兩張留下大片空白；
             改成一筆一列後列高只跟自己的內容走，檢討日與狀態也落在同一條右側欄線上。
             格線沿用 StatStrip 的 1px 底色透出。 */}
         <section className="survey-frame mt-6 grid gap-px border border-[var(--c-border)] bg-[var(--c-border)]">
-          {data.decisions.map((decision) => {
+          {decisions.map((decision) => {
             const due = isDue(decision);
             return (
               <article

@@ -1,8 +1,4 @@
-import {
-  type DashboardData,
-  type Holding,
-  type AllocTarget,
-} from "@/components/dashboard/DashboardClient";
+import type { DashboardData, DashboardOverview, DashboardComparison, Holding, AllocTarget } from "@/components/dashboard/types";
 import type {
   AllocDatum,
   BenchSeries,
@@ -16,7 +12,7 @@ import {
   computeTwr,
   forwardFillBenchmarks,
 } from "@/lib/metrics";
-import { todayTaipei } from "@/lib/dates";
+import { formatTaipeiDate, todayTaipei } from "@/lib/dates";
 
 export type AccountRow = {
   id: string;
@@ -96,12 +92,6 @@ function shiftCalendarDate(date: string, days: number): string {
   return value.toISOString().slice(0, 10);
 }
 
-function taipeiDate(value: string): string {
-  return new Date(value).toLocaleDateString("en-CA", {
-    timeZone: "Asia/Taipei",
-  });
-}
-
 export function valueOf(a: AccountRow): number {
   if (a.price_market === "manual") return Number(a.manual_value_base ?? 0);
   const unit = Number(a.last_unit_price ?? 0);
@@ -109,7 +99,14 @@ export function valueOf(a: AccountRow): number {
   return Number(a.quantity) * unit * fx;
 }
 
+type MarketInputs = Pick<DashboardInputs, "bench" | "fxHistory" | "benchNotice">;
+
 export function buildDashboardData(input: DashboardInputs): DashboardData {
+  const { overview, twrIndexSeries } = buildDashboardOverview(input);
+  return { ...overview, ...buildDashboardComparison(twrIndexSeries, input) };
+}
+
+export function buildDashboardOverview(input: Omit<DashboardInputs, keyof MarketInputs>) {
   const {
     accounts,
     includeArchivedHoldings,
@@ -117,8 +114,6 @@ export function buildDashboardData(input: DashboardInputs): DashboardData {
     incomeRows,
     allocationTargets: targets,
     snapRows,
-    bench,
-    fxHistory,
   } = input;
 
   const today = input.today ?? todayTaipei();
@@ -165,7 +160,7 @@ export function buildDashboardData(input: DashboardInputs): DashboardData {
   let dividendAll = 0;
   let interestAll = 0;
   for (const r of incomeAll) {
-    const date = taipeiDate(r.created_at);
+    const date = formatTaipeiDate(r.created_at);
     const amount = Number(r.cashflow_twd ?? 0);
     if (date >= ytdStart) incomeYtd += amount;
     if (date >= rolling12mStart) incomeRolling12m += amount;
@@ -272,7 +267,7 @@ export function buildDashboardData(input: DashboardInputs): DashboardData {
   const cashflowsForMetrics = cfRows
     .filter((row) => Number(row.cashflow_twd) !== 0)
     .map((row) => ({
-      date: taipeiDate(row.created_at),
+      date: formatTaipeiDate(row.created_at),
       amount: -Number(row.cashflow_twd),
     }));
   const twrShowable = snapshotsForMetrics.length >= 30;
@@ -297,6 +292,71 @@ export function buildDashboardData(input: DashboardInputs): DashboardData {
     ? computeSharpe(snapshotsForMetrics, cashflowsForMetrics, 0.015)
     : null;
 
+  const benchmarks: BenchSeries[] = [
+    { key: "spy", label: "S&P 500", color: "var(--c-bench-spy)", dash: "7 4" },
+    { key: "qqq", label: "Nasdaq 100", color: "var(--c-bench-qqq)", dash: "2 4.5" },
+    { key: "tw0050", label: "台股 0050", color: "var(--c-bench-0050)", dash: "12 5" },
+    { key: "btc", label: "BTC", color: "var(--c-bench-btc)", dash: "8 3 2 3" },
+  ];
+  const holdings: Holding[] = holdingAccounts.map((account) => ({
+    id: account.id,
+    name: account.name,
+    symbol: account.symbol,
+    market: account.price_market,
+    cls: account.asset_class,
+    value: valueOf(account),
+    cost: Number(account.cost_basis_twd ?? 0),
+    realized: Number(account.realized_pnl_twd ?? 0),
+    day: accountDay.get(account.id) ?? null,
+    status: account.status,
+  }));
+
+  const overview: DashboardOverview = {
+    summary: {
+      total,
+      totalCost,
+      unrealized: totalUnrealized,
+      unrealizedPct: totalPnlPct,
+      totalRealized,
+      xirr,
+      xirrShowable,
+      dayChange,
+      dayChangePct,
+      accounts: activeAccounts.length,
+      lastUpdate: latestUpdate ?? null,
+      twrCum: twrResult?.total ?? null,
+      twrAnn: twrAnnShowable ? (twrResult?.annualized ?? null) : null,
+      maxDrawdown: drawdown?.pct ?? null,
+      ddPeak: drawdown?.peakDate ?? null,
+      ddTrough: drawdown?.troughDate ?? null,
+      sharpe,
+      twrShowable,
+      twrAnnShowable,
+      hasIncome,
+      incomeYtd,
+      income12m: incomeRolling12m,
+      monthlyAvg: monthlyAvg12m,
+      yieldOnCost,
+      dividendAll,
+      interestAll,
+    },
+    series: lineData,
+    benchmarks,
+    allocation,
+    allocTargets,
+    holdings,
+    marketLabel: MARKET_LABEL,
+    today,
+    archivedCount,
+    showArchived: includeArchivedHoldings,
+  };
+  return { overview, twrIndexSeries };
+}
+
+export function buildDashboardComparison(
+  twrIndexSeries: ReturnType<typeof buildTwrSeries>,
+  { bench, fxHistory, benchNotice }: MarketInputs,
+): DashboardComparison {
   const fxSorted = [...fxHistory].sort((a, b) => a.date.localeCompare(b.date));
   function fxAt(date: string): number | null {
     let latest: number | null = null;
@@ -308,12 +368,8 @@ export function buildDashboardData(input: DashboardInputs): DashboardData {
   }
 
   const perfMap = new Map<string, PerfPoint>();
-  const twrByDate = new Map(twrIndexSeries.map((point) => [point.date, point.index]));
-  for (const point of lineData) {
-    const index = twrByDate.get(point.date);
-    if (index !== undefined) {
-      perfMap.set(point.date, { date: point.date, portfolio: index });
-    }
+  for (const { date, index } of twrIndexSeries) {
+    perfMap.set(date, { date, portfolio: index });
   }
   for (const row of bench.tw0050) {
     const existing = perfMap.get(row.date) ?? { date: row.date };
@@ -344,12 +400,6 @@ export function buildDashboardData(input: DashboardInputs): DashboardData {
   );
   forwardFillBenchmarks(perfData, ["spy", "qqq", "tw0050", "btc"]);
 
-  const benchmarks: BenchSeries[] = [
-    { key: "spy", label: "S&P 500", color: "var(--c-bench-spy)", dash: "7 4" },
-    { key: "qqq", label: "Nasdaq 100", color: "var(--c-bench-qqq)", dash: "2 4.5" },
-    { key: "tw0050", label: "台股 0050", color: "var(--c-bench-0050)", dash: "12 5" },
-    { key: "btc", label: "BTC", color: "var(--c-bench-btc)", dash: "8 3 2 3" },
-  ];
   const hasPerf =
     perfData.length >= 2 &&
     (bench.tw0050.length > 0 ||
@@ -357,59 +407,5 @@ export function buildDashboardData(input: DashboardInputs): DashboardData {
       bench.qqq.length > 0 ||
       bench.btc.length > 0);
 
-  const holdings: Holding[] = holdingAccounts.map((account) => ({
-    id: account.id,
-    name: account.name,
-    symbol: account.symbol,
-    market: account.price_market,
-    cls: account.asset_class,
-    value: valueOf(account),
-    cost: Number(account.cost_basis_twd ?? 0),
-    realized: Number(account.realized_pnl_twd ?? 0),
-    day: accountDay.get(account.id) ?? null,
-    status: account.status,
-  }));
-
-  return {
-    summary: {
-      total,
-      totalCost,
-      unrealized: totalUnrealized,
-      unrealizedPct: totalPnlPct,
-      totalRealized,
-      xirr,
-      xirrShowable,
-      dayChange,
-      dayChangePct,
-      accounts: activeAccounts.length,
-      lastUpdate: latestUpdate ?? null,
-      twrCum: twrResult?.total ?? null,
-      twrAnn: twrAnnShowable ? (twrResult?.annualized ?? null) : null,
-      maxDrawdown: drawdown?.pct ?? null,
-      ddPeak: drawdown?.peakDate ?? null,
-      ddTrough: drawdown?.troughDate ?? null,
-      sharpe,
-      twrShowable,
-      twrAnnShowable,
-      hasIncome,
-      incomeYtd,
-      income12m: incomeRolling12m,
-      monthlyAvg: monthlyAvg12m,
-      yieldOnCost,
-      dividendAll,
-      interestAll,
-    },
-    series: lineData,
-    perf: perfData,
-    benchmarks,
-    hasPerf,
-    allocation,
-    allocTargets,
-    holdings,
-    marketLabel: MARKET_LABEL,
-    today,
-    archivedCount,
-    showArchived: includeArchivedHoldings,
-    benchNotice: input.benchNotice ?? null,
-  };
+  return { perf: perfData, hasPerf, benchNotice: benchNotice ?? null };
 }

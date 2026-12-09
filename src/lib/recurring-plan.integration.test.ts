@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { Client } from "pg";
-import { resetAndApply } from "./integration-test-db";
+import { resetAndApply, toDate } from "./integration-test-db";
 
 const url = process.env.TEST_DATABASE_URL;
 const ACCOUNT_ID = "11111111-1111-1111-1111-111111111111";
@@ -525,10 +525,4 @@ async function accountRow(client: Client) {
   return (
     await client.query("select * from accounts where id = $1", [ACCOUNT_ID])
   ).rows[0];
-}
-
-function toDate(value: string | Date): string {
-  return value instanceof Date
-    ? value.toISOString().slice(0, 10)
-    : String(value).slice(0, 10);
 }

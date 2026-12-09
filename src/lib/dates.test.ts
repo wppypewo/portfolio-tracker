@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { parseTaipeiDateTime } from "./dates";
+import { formatTaipeiDate, parseTaipeiDateTime } from "./dates";
+
+describe("formatTaipeiDate", () => {
+  it("以台北午夜分隔月份", () => {
+    expect(formatTaipeiDate("2024-02-29T15:59:59.999Z")).toBe("2024-02-29");
+    expect(formatTaipeiDate(new Date("2024-02-29T16:00:00Z"))).toBe("2024-03-01");
+  });
+
+  it("保留無效日期的回傳值", () => {
+    expect(formatTaipeiDate("not a date")).toBe("Invalid Date");
+  });
+});
 
 // 結果用 toISOString 比對，跟跑測試的機器時區無關。
 describe("parseTaipeiDateTime", () => {

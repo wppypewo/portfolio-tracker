@@ -9,7 +9,7 @@ import type {
   ReplaySnapshot,
   ReplayTransaction,
 } from "./history-replay";
-import { getMonthBounds } from "./monthly-report";
+import { shiftDate } from "./dates";
 import type { ScenarioHolding } from "./scenario";
 
 export type DemoDecision = {
@@ -77,22 +77,13 @@ export const DEMO_REPLAY_ACCOUNTS: ReplayAccount[] = [
   },
 ];
 
-export function buildDemoV1Data(today: string): DemoV1Data {
-  const bounds = getMonthBounds(today.slice(0, 7))!;
+export function buildDemoDecisions(today: string): DemoDecision[] {
+  const month = today.slice(0, 7);
   const todayDay = Number(today.slice(8, 10));
   const dateInCurrentMonth = (preferredDay: number) =>
-    `${bounds.month}-${String(Math.min(preferredDay, todayDay)).padStart(2, "0")}`;
+    `${month}-${String(Math.min(preferredDay, todayDay)).padStart(2, "0")}`;
 
-  const { snapshots, transactions } = simulateDemo(today);
-  const accounts = DEMO_REPLAY_ACCOUNTS.map((account) => ({ ...account }));
-  const statusEvents: AccountStatusEvent[] = accounts.map((account) => ({
-    accountId: account.id,
-    status: "active",
-    effectiveAt: account.createdAt,
-    source: "account_create",
-  }));
-
-  const decisions: DemoDecision[] = [
+  return [
     {
       id: "demo-decision-1",
       assetName: "VOO",
@@ -119,7 +110,7 @@ export function buildDemoV1Data(today: string): DemoV1Data {
       id: "demo-decision-3",
       assetName: "BTC",
       decisionType: "avoid",
-      decisionDate: shiftDate(bounds.startDate, -45),
+      decisionDate: shiftDate(`${month}-01`, -45),
       reviewDate: dateInCurrentMonth(2),
       status: "reviewed",
       thesis: "比特幣已高於 15% 目標配置，這一季不追加單筆，只保留每月 5,000 元。",
@@ -127,6 +118,17 @@ export function buildDemoV1Data(today: string): DemoV1Data {
       reflection: "照計畫沒有追加；當初的依據是配置比例，這段期間沒有因價格改變。",
     },
   ];
+}
+
+export function buildDemoV1Data(today: string): DemoV1Data {
+  const { snapshots, transactions } = simulateDemo(today);
+  const accounts = DEMO_REPLAY_ACCOUNTS.map((account) => ({ ...account }));
+  const statusEvents: AccountStatusEvent[] = accounts.map((account) => ({
+    accountId: account.id,
+    status: "active",
+    effectiveAt: account.createdAt,
+    source: "account_create",
+  }));
 
   const scenarioHoldings: ScenarioHolding[] = accounts.map((account) => {
     const latest = snapshots.find(
@@ -144,13 +146,7 @@ export function buildDemoV1Data(today: string): DemoV1Data {
       valueTwd: latest?.valueBase ?? 0,
     };
   });
-  return { accounts, snapshots, statusEvents, transactions, decisions, scenarioHoldings };
-}
-
-function shiftDate(value: string, days: number): string {
-  const date = new Date(`${value}T12:00:00+08:00`);
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toLocaleDateString("en-CA", { timeZone: "Asia/Taipei" });
+  return { accounts, snapshots, statusEvents, transactions, decisions: buildDemoDecisions(today), scenarioHoldings };
 }
 
 /** 近 N 天（含今天）有買進的帳戶數，定義與正式版 /whatif 相同：create 或 adjust_quantity。 */

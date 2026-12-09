@@ -37,7 +37,7 @@ export function AppHeader({
     { href: "/decisions", label: "日誌", key: "decisions" },
     { href: "/history", label: "歷史", key: "history" },
     { href: "/reports/monthly", label: "月報", key: "reports" },
-    { href: "/alerts", label: "提醒", key: "alerts" },
+    { href: "/alerts", label: "警示規則", key: "alerts" },
     { href: "/whatif", label: "情境", key: "whatif" },
     { href: "/settings", label: "設定", key: "settings" },
   ];
@@ -85,8 +85,8 @@ export function AppHeader({
           {userEmail ? (
             <Link
               href="/notifications"
-              aria-label={`通知${unreadCount > 0 ? `，${unreadCount} 則未讀` : ""}`}
-              title="通知"
+              aria-label={`通知中心${unreadCount > 0 ? `，${unreadCount} 則未讀` : ""}`}
+              title="通知中心"
               className="touch-target relative inline-flex h-10 w-10 items-center justify-center rounded-[var(--r-control)] text-[var(--c-muted)] hover:bg-[var(--c-surface-soft)] hover:text-[var(--c-text)]"
             >
               <BellIcon />

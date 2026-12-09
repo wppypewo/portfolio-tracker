@@ -14,7 +14,7 @@ export const metadata = demoMetadata(
 
 export default function DemoPage() {
   const today = todayTaipei();
-  const dashboard = compactSeries(buildDashboardData(buildDemoInputs(today)));
+  const { perf, hasPerf, benchNotice, ...overview } = compactSeries(buildDashboardData(buildDemoInputs(today)));
 
   return (
     <div className="min-h-dvh bg-[var(--c-page)] text-[var(--c-text)]">
@@ -24,7 +24,7 @@ export default function DemoPage() {
         <p className="mb-3 max-w-2xl text-[length:var(--fs-micro)] leading-relaxed text-[var(--c-muted)]">
           展示資料由固定種子生成，並非真實持倉；XIRR、TWR、Sharpe 與回撤皆使用正式版相同的計算管線。
         </p>
-        <DashboardClient data={dashboard} demo />
+        <DashboardClient data={overview} comparison={{ perf, hasPerf, benchNotice }} demo />
       </main>
     </div>
   );

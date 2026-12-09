@@ -71,3 +71,6 @@ export type DashboardData = {
   archivedCount: number;
   showArchived: boolean;
 };
+
+export type DashboardComparison = Pick<DashboardData, "perf" | "hasPerf" | "benchNotice">;
+export type DashboardOverview = Omit<DashboardData, keyof DashboardComparison>;

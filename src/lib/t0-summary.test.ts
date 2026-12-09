@@ -35,7 +35,6 @@ describe("buildT0Summary", () => {
       max_drawdown: summary.maxDrawdown,
       trend: dashboard.series.filter((p) => p.date >= "2026-04-07" && p.date <= today),
       holdings: dashboard.holdings.map((h) => ({
-        account: h.id,
         name: h.name,
         symbol: h.symbol,
         asset_class: h.cls,
@@ -48,6 +47,12 @@ describe("buildT0Summary", () => {
       price_refresh: { oldest: refresh[0], newest: refresh.at(-1) },
       notes: expect.arrayContaining([expect.any(String)]),
     });
+  });
+
+  it("輸出不含帳戶 id", () => {
+    const dashboard = buildDashboardData(input);
+    const out = JSON.stringify(buildT0Summary(dashboard, { generatedAt, accounts: input.accounts.map((a) => ({ id: a.id, last_priced_at: null, updated_at: null })) }));
+    for (const a of input.accounts) expect(out).not.toContain(a.id);
   });
 
   it("無有效帳戶時保留零金額，缺少依據的比例與時間為 null", () => {

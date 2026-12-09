@@ -12,6 +12,7 @@ export function buildT0Summary(dashboard: DashboardData, extras: Extras) {
   const start = shiftDate(today, -89);
   const accounts = new Map(extras.accounts.map((row) => [row.id, row]));
   const notes = new Set([
+    "單位：xirr、twr、max_drawdown 是比率（0.1 = 10%，回撤為負值）；unrealized.pct、weight_pct、unrealized_pct 已是百分比（10 = 10%）。",
     "income_total 為歷來股息與利息合計。",
     "holdings 的 weight_pct 與 unrealized_pct 沿用首頁持倉帳本的市值、淨值與成本換算。",
     "price_date 取自帳戶 last_priced_at；price_refresh 沿用扣款核對表的 updated_at，其他帳戶異動也可能更新此時間。",
@@ -26,7 +27,6 @@ export function buildT0Summary(dashboard: DashboardData, extras: Extras) {
     if (h.cost <= 0) notes.add("部分持倉成本非正，無法計算 unrealized_pct。");
     if (summary.total <= 0) notes.add("淨值非正，無法計算持倉權重。");
     return {
-      account: h.id,
       name: h.name,
       symbol: h.symbol,
       asset_class: h.cls,

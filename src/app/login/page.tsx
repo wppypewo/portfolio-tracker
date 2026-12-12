@@ -102,7 +102,7 @@ export default function LoginPage() {
 
   const modeLabel = mode === "signUp" ? "建立帳號" : mode === "reset" ? "重設密碼" : "登入";
   const linkCls =
-    "tap-row text-[length:var(--fs-micro)] text-[var(--c-muted)] underline underline-offset-4 hover:text-[var(--c-text)]";
+    "tap-row inline-flex min-h-6 items-center text-[length:var(--fs-micro)] text-[var(--c-muted)] underline underline-offset-4 hover:text-[var(--c-text)]";
 
   return (
     <main id="main" tabIndex={-1} className={AUTH_MAIN}>

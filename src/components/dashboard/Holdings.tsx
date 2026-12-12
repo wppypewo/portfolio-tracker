@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { allocColor, fmtTwd } from "./DashboardCharts";
 import type { Holding } from "./types";
 import { PICK_OFF, PICK_ON, sign, toneCls, TONE_TEXT } from "./shared";
@@ -42,6 +42,8 @@ export function Holdings({
      預設關，正式首頁不受影響。 */
   fitTable?: boolean;
 }) {
+  // 區段標題的 id，給桌面表格當名稱（aria-labelledby）
+  const titleId = useId();
   const [sortKey, setSortKey] = useState<SortKey>("value");
   const [direction, setDirection] = useState(-1);
   // 桌面表格與手機卡片是兩份同時存在的 DOM，共用一個 hook 但 key 要分開，
@@ -131,7 +133,7 @@ export function Holdings({
     <section className={`flex flex-1 flex-col pb-2 pt-5 sm:pb-4 sm:pt-6 ${fitTable ? "@container" : ""}`}>
       <div className="flex items-start justify-between gap-4 px-4 sm:px-6">
         <div>
-          <h2 className="text-[length:var(--fs-lg)] font-medium tracking-[-0.015em]">
+          <h2 id={titleId} className="text-[length:var(--fs-lg)] font-medium tracking-[-0.015em]">
             持倉帳本
           </h2>
           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[length:var(--fs-sm)] text-[var(--c-muted)]">
@@ -197,7 +199,7 @@ export function Holdings({
           </div>
 
           <div className={`mt-4 hidden overflow-x-auto ${fitTable ? "@min-[760px]:block" : "md:block"}`}>
-            <table className="w-full min-w-[760px] border-collapse text-[length:var(--fs-sm)]">
+            <table aria-labelledby={titleId} className="w-full min-w-[760px] border-collapse text-[length:var(--fs-sm)]">
               {/* 改版前欄寬全交給瀏覽器自動分配，結果與資訊量相反：實測「配置」
                   拿到 243px（全表最寬）卻只裝得下 93px 的內容，「市場」用 167px
                   放兩三個字，而會被 truncate 的「帳戶」只有 218px。

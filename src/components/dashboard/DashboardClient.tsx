@@ -79,13 +79,13 @@ export function DashboardClient({
       <div className="ledger flex flex-col">
         <div ref={heroRef}>
           <Hero s={summary} series={data.series} demo={demo} />
-          <nav aria-label="總覽區段" className="flex gap-4 border-t border-[var(--c-border)] md:hidden">
+          <nav aria-label="總覽區段" className="-ml-1.5 flex gap-1.5 border-t border-[var(--c-border)] md:hidden">
             {[
               ["holdings", "持倉"],
               ["allocation", "配置"],
               ["trend", "趨勢"],
             ].map(([id, label]) => (
-              <a key={id} href={`#${id}`} className="inline-flex min-h-11 items-center px-1 text-[length:var(--fs-sm)] font-medium text-[var(--c-accent)] underline underline-offset-4">
+              <a key={id} href={`#${id}`} className="inline-flex min-h-11 min-w-11 items-center justify-center px-2.5 text-[length:var(--fs-sm)] font-medium text-[var(--c-accent)] underline underline-offset-4">
                 {label}
               </a>
             ))}

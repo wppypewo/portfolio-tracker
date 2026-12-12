@@ -214,7 +214,7 @@ export default function AboutPage() {
           </ol>
           <p className="mt-4 text-[length:var(--fs-micro)] text-[var(--c-faint)]">
             數值取自示範組合（{today}）。
-            <Link href="/methodology" className="ml-1 text-[var(--c-accent)] underline underline-offset-4">
+            <Link href="/methodology" className="tap-row ml-1 text-[var(--c-accent)] underline underline-offset-4">
               指標怎麼算 →
             </Link>
           </p>

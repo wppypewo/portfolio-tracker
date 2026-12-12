@@ -56,7 +56,7 @@ export function SiteFooter() {
             <Link
               key={link.href}
               href={link.href}
-              className="underline decoration-[var(--c-line-strong)] underline-offset-4 hover:text-[var(--c-text)] hover:decoration-[var(--c-accent)]"
+              className="tap-row inline-flex min-h-6 items-center underline decoration-[var(--c-line-strong)] underline-offset-4 hover:text-[var(--c-text)] hover:decoration-[var(--c-accent)]"
             >
               {link.label}
             </Link>
